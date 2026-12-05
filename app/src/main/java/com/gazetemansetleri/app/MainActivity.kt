@@ -6,20 +6,24 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gazetemansetleri.app.ui.GazeteMansetleriTheme
 import com.gazetemansetleri.app.ui.HeadlineViewerScreen
 import com.gazetemansetleri.app.ui.MainViewModel
 import com.gazetemansetleri.app.ui.NewspaperGridScreen
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var mainViewModel: MainViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        mainViewModel = ViewModelProvider(this)[MainViewModel::class.java]
+
         setContent {
             GazeteMansetleriTheme {
-                val mainViewModel: MainViewModel = viewModel()
                 val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
 
                 BackHandler(enabled = uiState.viewerIndex != null) {
@@ -27,28 +31,27 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val viewerIndex = uiState.viewerIndex
-                if (viewerIndex != null && uiState.filteredNewspapers.isNotEmpty()) {
+                if (viewerIndex != null && uiState.activeNewspapers.isNotEmpty()) {
                     HeadlineViewerScreen(
-                        newspapers = uiState.filteredNewspapers,
+                        newspapers = uiState.activeNewspapers,
                         initialIndex = viewerIndex,
-                        favoriteIds = uiState.favoriteIds,
-                        onToggleFavorite = mainViewModel::toggleFavorite,
                         onResolveDetailFallback = mainViewModel::resolveDetailFallback,
                         onBack = mainViewModel::closeViewer
                     )
                 } else {
                     NewspaperGridScreen(
                         state = uiState,
-                        onRefresh = { mainViewModel.loadNewspapers(isUserRefresh = true) },
-                        onSelectCategory = mainViewModel::selectCategory,
-                        onSearchQueryChange = mainViewModel::updateSearchQuery,
-                        onToggleSearch = mainViewModel::toggleSearch,
-                        onToggleButtonsOnlyMode = mainViewModel::toggleButtonsOnlyMode,
-                        onToggleFavorite = mainViewModel::toggleFavorite,
+                        onRefresh = mainViewModel::manualRefresh,
+                        onSelectRegion = mainViewModel::selectRegion,
                         onOpenNewspaper = mainViewModel::openNewspaper
                     )
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mainViewModel.refreshOnAppOpen()
     }
 }

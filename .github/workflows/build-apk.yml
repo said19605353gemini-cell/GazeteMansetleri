@@ -60,12 +60,11 @@ jobs:
           body: |
             ### Gazete Manşetleri - Android APK
 
-            Türkiye'deki ulusal, spor ve ekonomi gazetelerinin günlük 1. sayfa manşetlerini tek dokunuşla görüntüleyin.
+            Son kullanıcıya yönelik sade arayüzle Türkçe ve Yabancı gazetelerin günlük 1. sayfa manşetlerini tek dokunuşla görüntüleyin.
 
-            - 📰 Türkiye'deki gazeteler için doğrudan manşet butonları
-            - 🔍 Yüksek çözünürlüklü 1. sayfa yakınlaştırma (çift dokunuş ve iki parmak zoom)
-            - 👆 Sağa/sola kaydırarak veya alttaki gazete butonlarından anında geçiş
-            - ⭐ Favori gazeteleri başa sabitleme
+            - 📰 **Türkçe ve Yabancı Gazeteler:** Türkiye gazeteleri ile ABD, İngiltere, Almanya, Fransa, İspanya ve İtalya gazetelerinin günlük manşetleri
+            - 🔄 **Otomatik Güncelleme & Temizlik:** Uygulama her açıldığında arka planda güncel manşetleri çeker ve eski önbellek görsellerini otomatik siler
+            - 🔍 **Kolay Okuma:** İki parmakla veya çift dokunuşla yakınlaştırma, sağa/sola kaydırarak gazeteler arası geçiş
 
             İndirmek için aşağıdaki `GazeteMansetleri.apk` dosyasını telefonunuza yükleyebilirsiniz.
           files: dist/GazeteMansetleri.apk

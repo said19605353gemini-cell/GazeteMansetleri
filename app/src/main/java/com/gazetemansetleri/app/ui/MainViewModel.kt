@@ -5,162 +5,117 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gazetemansetleri.app.GazeteApplication
 import com.gazetemansetleri.app.data.Newspaper
-import com.gazetemansetleri.app.data.NewspaperCategory
+import com.gazetemansetleri.app.data.NewspaperRegion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 data class MainUiState(
-    val isLoading: Boolean = true,
-    val isRefreshing: Boolean = false,
+    val isInitialLoading: Boolean = true,
+    val isBackgroundUpdating: Boolean = false,
+    val isPullRefreshing: Boolean = false,
     val errorMessage: String? = null,
-    val newspapers: List<Newspaper> = emptyList(),
-    val filteredNewspapers: List<Newspaper> = emptyList(),
-    val selectedCategory: NewspaperCategory = NewspaperCategory.ALL,
-    val searchQuery: String = "",
-    val isSearchVisible: Boolean = false,
-    val buttonsOnlyMode: Boolean = false,
-    val favoriteIds: Set<String> = emptySet(),
+    val selectedRegion: NewspaperRegion = NewspaperRegion.TURKISH,
+    val turkishNewspapers: List<Newspaper> = emptyList(),
+    val foreignNewspapers: List<Newspaper> = emptyList(),
     val dateBanner: String = "",
-    val sourceName: String = "",
     val viewerIndex: Int? = null
-)
+) {
+    val activeNewspapers: List<Newspaper>
+        get() = when (selectedRegion) {
+            NewspaperRegion.TURKISH -> turkishNewspapers
+            NewspaperRegion.FOREIGN -> foreignNewspapers
+        }
+}
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as GazeteApplication).repository
 
-    private val _uiState = MutableStateFlow(
-        MainUiState(
-            favoriteIds = repository.getFavoriteIds(),
-            buttonsOnlyMode = repository.isButtonsOnlyMode()
-        )
-    )
+    private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
-    init {
-        loadNewspapers(isUserRefresh = false)
+    private var fetchJob: Job? = null
+    private var lastFetchCompletedAtMs: Long = 0L
+
+    fun refreshOnAppOpen() {
+        val now = System.currentTimeMillis()
+        val hasExistingData =
+            _uiState.value.turkishNewspapers.isNotEmpty() || _uiState.value.foreignNewspapers.isNotEmpty()
+
+        // Always fetch on cold start; on subsequent foreground resumes avoid redundant burst within 10s
+        if (hasExistingData && now - lastFetchCompletedAtMs < FOREGROUND_COOLDOWN_MS) {
+            return
+        }
+        startRefresh(isPullRefresh = false)
     }
 
-    fun loadNewspapers(isUserRefresh: Boolean = true) {
-        viewModelScope.launch {
+    fun manualRefresh() {
+        startRefresh(isPullRefresh = true)
+    }
+
+    private fun startRefresh(isPullRefresh: Boolean) {
+        if (fetchJob?.isActive == true) return
+
+        fetchJob = viewModelScope.launch {
+            val hasData =
+                _uiState.value.turkishNewspapers.isNotEmpty() || _uiState.value.foreignNewspapers.isNotEmpty()
+
             _uiState.update { state ->
                 state.copy(
-                    isLoading = state.newspapers.isEmpty() && !isUserRefresh,
-                    isRefreshing = isUserRefresh,
-                    errorMessage = if (state.newspapers.isEmpty()) null else state.errorMessage
+                    isInitialLoading = !hasData,
+                    isBackgroundUpdating = hasData && !isPullRefresh,
+                    isPullRefreshing = isPullRefresh,
+                    errorMessage = if (hasData) null else state.errorMessage
                 )
             }
 
             runCatching {
-                repository.fetchNewspapers()
+                repository.fetchAllNewspapers()
             }.onSuccess { result ->
+                lastFetchCompletedAtMs = System.currentTimeMillis()
                 _uiState.update { state ->
-                    val filtered = applyFilters(
-                        newspapers = result.newspapers,
-                        category = state.selectedCategory,
-                        query = state.searchQuery,
-                        favorites = state.favoriteIds
-                    )
+                    val currentListSize = when (state.selectedRegion) {
+                        NewspaperRegion.TURKISH -> result.turkish.size
+                        NewspaperRegion.FOREIGN -> result.foreign.size
+                    }
                     state.copy(
-                        isLoading = false,
-                        isRefreshing = false,
+                        isInitialLoading = false,
+                        isBackgroundUpdating = false,
+                        isPullRefreshing = false,
                         errorMessage = null,
-                        newspapers = result.newspapers,
-                        filteredNewspapers = filtered,
+                        turkishNewspapers = result.turkish,
+                        foreignNewspapers = result.foreign,
                         dateBanner = result.dateBanner,
-                        sourceName = result.sourceName
+                        viewerIndex = state.viewerIndex?.takeIf { it in 0 until currentListSize }
                     )
                 }
             }.onFailure { err ->
                 _uiState.update { state ->
                     state.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        errorMessage = err.message
-                            ?: "Manşetler yüklenirken bir sorun oluştu."
+                        isInitialLoading = false,
+                        isBackgroundUpdating = false,
+                        isPullRefreshing = false,
+                        errorMessage = if (state.turkishNewspapers.isEmpty() && state.foreignNewspapers.isEmpty()) {
+                            err.message ?: "Manşetler yüklenemedi."
+                        } else {
+                            null
+                        }
                     )
                 }
             }
         }
     }
 
-    fun selectCategory(category: NewspaperCategory) {
-        _uiState.update { state ->
-            state.copy(
-                selectedCategory = category,
-                filteredNewspapers = applyFilters(
-                    newspapers = state.newspapers,
-                    category = category,
-                    query = state.searchQuery,
-                    favorites = state.favoriteIds
-                )
-            )
-        }
-    }
-
-    fun updateSearchQuery(query: String) {
-        _uiState.update { state ->
-            state.copy(
-                searchQuery = query,
-                filteredNewspapers = applyFilters(
-                    newspapers = state.newspapers,
-                    category = state.selectedCategory,
-                    query = query,
-                    favorites = state.favoriteIds
-                )
-            )
-        }
-    }
-
-    fun toggleSearch() {
-        _uiState.update { state ->
-            val nextVisible = !state.isSearchVisible
-            val nextQuery = if (nextVisible) state.searchQuery else ""
-            state.copy(
-                isSearchVisible = nextVisible,
-                searchQuery = nextQuery,
-                filteredNewspapers = applyFilters(
-                    newspapers = state.newspapers,
-                    category = state.selectedCategory,
-                    query = nextQuery,
-                    favorites = state.favoriteIds
-                )
-            )
-        }
-    }
-
-    fun toggleButtonsOnlyMode() {
-        _uiState.update { state ->
-            val next = !state.buttonsOnlyMode
-            repository.saveButtonsOnlyMode(next)
-            state.copy(buttonsOnlyMode = next)
-        }
-    }
-
-    fun toggleFavorite(newspaperId: String) {
-        _uiState.update { state ->
-            val nextFavs = state.favoriteIds.toMutableSet().apply {
-                if (!add(newspaperId)) remove(newspaperId)
-            }.toSet()
-            repository.saveFavoriteIds(nextFavs)
-            state.copy(
-                favoriteIds = nextFavs,
-                filteredNewspapers = applyFilters(
-                    newspapers = state.newspapers,
-                    category = state.selectedCategory,
-                    query = state.searchQuery,
-                    favorites = nextFavs
-                )
-            )
-        }
+    fun selectRegion(region: NewspaperRegion) {
+        _uiState.update { it.copy(selectedRegion = region, viewerIndex = null) }
     }
 
     fun openNewspaper(index: Int) {
-        if (index in _uiState.value.filteredNewspapers.indices) {
+        if (index in _uiState.value.activeNewspapers.indices) {
             _uiState.update { it.copy(viewerIndex = index) }
         }
     }
@@ -173,31 +128,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return repository.resolveDetailImageUrl(detailPageUrl)
     }
 
-    private fun applyFilters(
-        newspapers: List<Newspaper>,
-        category: NewspaperCategory,
-        query: String,
-        favorites: Set<String>
-    ): List<Newspaper> {
-        val trLocale = Locale("tr", "TR")
-        val normalizedQuery = query.trim().lowercase(trLocale)
-
-        val filtered = newspapers.filter { paper ->
-            val categoryMatch = when (category) {
-                NewspaperCategory.ALL -> true
-                NewspaperCategory.FAVORITES -> paper.id in favorites
-                else -> paper.category == category
-            }
-            val queryMatch = normalizedQuery.isEmpty() ||
-                paper.name.lowercase(trLocale).contains(normalizedQuery)
-            categoryMatch && queryMatch
-        }
-
-        // Pin favorites to top in ALL view for quick access while keeping source order otherwise
-        return if (category == NewspaperCategory.ALL && favorites.isNotEmpty()) {
-            filtered.sortedByDescending { it.id in favorites }
-        } else {
-            filtered
-        }
+    companion object {
+        private const val FOREGROUND_COOLDOWN_MS = 10_000L
     }
 }

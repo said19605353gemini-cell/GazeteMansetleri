@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,9 +34,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,8 +76,6 @@ import kotlin.math.abs
 fun HeadlineViewerScreen(
     newspapers: List<Newspaper>,
     initialIndex: Int,
-    favoriteIds: Set<String>,
-    onToggleFavorite: (String) -> Unit,
     onResolveDetailFallback: suspend (String) -> String?,
     onBack: () -> Unit
 ) {
@@ -97,11 +91,8 @@ fun HeadlineViewerScreen(
 
     var showChrome by remember { mutableStateOf(true) }
     var isCurrentPageZoomed by remember { mutableStateOf(false) }
-    var resetZoomSignal by remember { mutableIntStateOf(0) }
-    var reloadSignal by remember { mutableIntStateOf(0) }
 
     val currentNewspaper = newspapers[pagerState.currentPage]
-    val isFavorite = currentNewspaper.id in favoriteIds
 
     LaunchedEffect(pagerState.currentPage) {
         isCurrentPageZoomed = false
@@ -125,8 +116,6 @@ fun HeadlineViewerScreen(
             val isActivePage = page == pagerState.currentPage
             ZoomableHeadlinePage(
                 newspaper = paper,
-                resetZoomSignal = if (isActivePage) resetZoomSignal else 0,
-                reloadSignal = if (isActivePage) reloadSignal else 0,
                 onResolveDetailFallback = onResolveDetailFallback,
                 onTap = { showChrome = !showChrome },
                 onZoomChanged = { zoomed ->
@@ -137,7 +126,7 @@ fun HeadlineViewerScreen(
             )
         }
 
-        // Top Bar Overlay
+        // Minimal Top Bar
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn(),
@@ -151,7 +140,7 @@ fun HeadlineViewerScreen(
                         Brush.verticalGradient(
                             listOf(
                                 Color.Black.copy(alpha = 0.82f),
-                                Color.Black.copy(alpha = 0.45f),
+                                Color.Black.copy(alpha = 0.42f),
                                 Color.Transparent
                             )
                         )
@@ -178,39 +167,13 @@ fun HeadlineViewerScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     val subtitle = buildList {
-                        if (currentNewspaper.dateLabel.isNotBlank()) add(currentNewspaper.dateLabel)
+                        if (currentNewspaper.subtitle.isNotBlank()) add(currentNewspaper.subtitle)
                         add("${pagerState.currentPage + 1} / ${newspapers.size}")
                     }.joinToString(" • ")
                     Text(
                         text = subtitle,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.80f),
                         fontSize = 12.sp
-                    )
-                }
-
-                if (isCurrentPageZoomed) {
-                    IconButton(onClick = { resetZoomSignal++ }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ZoomOutMap,
-                            contentDescription = "Yakınlaştırmayı Sıfırla",
-                            tint = Color.White
-                        )
-                    }
-                }
-
-                IconButton(onClick = { onToggleFavorite(currentNewspaper.id) }) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = "Favori",
-                        tint = if (isFavorite) Color(0xFFFFD54F) else Color.White
-                    )
-                }
-
-                IconButton(onClick = { reloadSignal++ }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Yenile",
-                        tint = Color.White
                     )
                 }
             }
@@ -223,7 +186,7 @@ fun HeadlineViewerScreen(
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
@@ -236,75 +199,69 @@ fun HeadlineViewerScreen(
                         )
                     )
                     .navigationBarsPadding()
-                    .padding(top = 14.dp, bottom = 10.dp)
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    enabled = pagerState.currentPage > 0,
+                    onClick = {
+                        scope.launch {
+                            pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
+                        }
+                    }
                 ) {
-                    IconButton(
-                        enabled = pagerState.currentPage > 0,
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = "Önceki Gazete",
-                            tint = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.3f)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Önceki Gazete",
+                        tint = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.3f)
+                    )
+                }
 
-                    LazyRow(
-                        state = stripState,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        itemsIndexed(newspapers, key = { _, item -> item.id }) { idx, paper ->
-                            val selected = idx == pagerState.currentPage
-                            val accent = Color(paper.brandColorHex)
-                            Surface(
-                                onClick = {
-                                    scope.launch {
-                                        pagerState.animateScrollToPage(idx)
-                                    }
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) accent else Color.White.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = paper.name,
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
+                LazyRow(
+                    state = stripState,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(newspapers, key = { _, item -> item.id }) { idx, paper ->
+                        val selected = idx == pagerState.currentPage
+                        val accent = Color(paper.brandColorHex)
+                        Surface(
+                            onClick = {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(idx)
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) accent else Color.White.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = paper.name,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         }
                     }
+                }
 
-                    IconButton(
-                        enabled = pagerState.currentPage < newspapers.lastIndex,
-                        onClick = {
-                            scope.launch {
-                                pagerState.animateScrollToPage(
-                                    (pagerState.currentPage + 1).coerceAtMost(newspapers.lastIndex)
-                                )
-                            }
+                IconButton(
+                    enabled = pagerState.currentPage < newspapers.lastIndex,
+                    onClick = {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                (pagerState.currentPage + 1).coerceAtMost(newspapers.lastIndex)
+                            )
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = "Sonraki Gazete",
-                            tint = if (pagerState.currentPage < newspapers.lastIndex) Color.White else Color.White.copy(alpha = 0.3f)
-                        )
                     }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Sonraki Gazete",
+                        tint = if (pagerState.currentPage < newspapers.lastIndex) Color.White else Color.White.copy(alpha = 0.3f)
+                    )
                 }
             }
         }
@@ -314,29 +271,18 @@ fun HeadlineViewerScreen(
 @Composable
 private fun ZoomableHeadlinePage(
     newspaper: Newspaper,
-    resetZoomSignal: Int,
-    reloadSignal: Int,
     onResolveDetailFallback: suspend (String) -> String?,
     onTap: () -> Unit,
     onZoomChanged: (Boolean) -> Unit
 ) {
-    var scale by remember(newspaper.id) { mutableFloatStateOf(1f) }
-    var offset by remember(newspaper.id) { mutableStateOf(Offset.Zero) }
+    var scale by remember(newspaper.id, newspaper.fullImageUrl) { mutableFloatStateOf(1f) }
+    var offset by remember(newspaper.id, newspaper.fullImageUrl) { mutableStateOf(Offset.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // 3-tier resilient URL state: fullImageUrl -> fallbackImageUrl -> og:image from detail page
-    var currentUrl by remember(newspaper.id, reloadSignal) { mutableStateOf(newspaper.fullImageUrl) }
-    var triedFallback by remember(newspaper.id, reloadSignal) { mutableStateOf(false) }
-    var triedOgDetail by remember(newspaper.id, reloadSignal) { mutableStateOf(false) }
-    var retryTick by remember(newspaper.id, reloadSignal) { mutableIntStateOf(0) }
-
-    LaunchedEffect(resetZoomSignal) {
-        if (resetZoomSignal > 0) {
-            scale = 1f
-            offset = Offset.Zero
-            onZoomChanged(false)
-        }
-    }
+    var currentUrl by remember(newspaper.id, newspaper.fullImageUrl) { mutableStateOf(newspaper.fullImageUrl) }
+    var triedFallback by remember(newspaper.id, newspaper.fullImageUrl) { mutableStateOf(false) }
+    var triedOgDetail by remember(newspaper.id, newspaper.fullImageUrl) { mutableStateOf(false) }
+    var retryTick by remember(newspaper.id, newspaper.fullImageUrl) { mutableIntStateOf(0) }
 
     fun clampOffset(candidate: Offset, currentScale: Float): Offset {
         if (currentScale <= 1.01f || containerSize.width == 0 || containerSize.height == 0) {
@@ -422,12 +368,11 @@ private fun ZoomableHeadlinePage(
         contentAlignment = Alignment.Center
     ) {
         val context = LocalContext.current
-        val cachePolicy = if (reloadSignal > 0) CachePolicy.WRITE_ONLY else CachePolicy.ENABLED
-        val request = remember(currentUrl, retryTick, reloadSignal) {
+        val request = remember(currentUrl, retryTick) {
             ImageRequest.Builder(context)
                 .data(currentUrl)
-                .diskCachePolicy(cachePolicy)
-                .memoryCachePolicy(cachePolicy)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .memoryCachePolicy(CachePolicy.ENABLED)
                 .crossfade(true)
                 .build()
         }
@@ -453,7 +398,7 @@ private fun ZoomableHeadlinePage(
                         CircularProgressIndicator(color = Color.White)
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "${newspaper.name} manşeti yükleniyor...",
+                            text = "${newspaper.name} yükleniyor...",
                             color = Color.White.copy(alpha = 0.85f),
                             fontSize = 14.sp
                         )

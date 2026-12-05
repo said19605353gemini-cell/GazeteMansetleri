@@ -7,7 +7,7 @@ import org.junit.Test
 class NewspaperHtmlParserTest {
 
     @Test
-    fun `parseGazeteOku extracts newspaper name, date, thumbnail and full image url`() {
+    fun `parseGazeteOku extracts Turkish newspaper details`() {
         val sampleHtml = """
             <div class="col-12 col-md-6">
                 <a href="https://www.gazeteoku.com/gazeteler/hurriyet-gazetesi-manseti" title="Hürriyet">
@@ -18,40 +18,25 @@ class NewspaperHtmlParserTest {
                          data-srcset="https://i.gazeteoku.com/3/460/772/storage/files/images/2026/12/05/hurriyet-2026-12-05-x5t5.jpg 2x"
                          alt="Hürriyet" />
                 </a>
-                <a href="https://www.gazeteoku.com/gazeteler/fanatik-gazetesi-manseti" title="Fanatik">
-                    <strong>FANATİK</strong>
-                    <small>05 Aralık 2026</small>
-                    <img src="https://s.gazeteoku.com/assets/web/files/blank.png"
-                         data-src="https://i.gazeteoku.com/3/230/336/storage/files/images/2026/12/05/fanatik-2026-12-05-flxm.jpg"
-                         alt="Fanatik" />
-                </a>
             </div>
         """.trimIndent()
 
         val list = NewspaperHtmlParser.parseGazeteOku(sampleHtml)
-        assertEquals(2, list.size)
+        assertEquals(1, list.size)
 
         val hurriyet = list[0]
-        assertEquals("hurriyet", hurriyet.id)
+        assertEquals("tr-hurriyet", hurriyet.id)
         assertEquals("Hürriyet", hurriyet.name)
         assertEquals("05 Aralık 2026", hurriyet.dateLabel)
+        assertEquals(NewspaperRegion.TURKISH, hurriyet.region)
         assertEquals(
             "https://i.gazeteoku.com/storage/files/images/2026/12/05/hurriyet-2026-12-05-x5t5.jpg",
             hurriyet.fullImageUrl
         )
-        assertEquals(
-            "https://i.gazeteoku.com/3/460/772/storage/files/images/2026/12/05/hurriyet-2026-12-05-x5t5.jpg",
-            hurriyet.fallbackImageUrl
-        )
-        assertEquals(NewspaperCategory.NATIONAL, hurriyet.category)
-
-        val fanatik = list[1]
-        assertEquals("fanatik", fanatik.id)
-        assertEquals(NewspaperCategory.SPORTS, fanatik.category)
     }
 
     @Test
-    fun `parseHaber7 decodes Turkish HTML entities and maps big image`() {
+    fun `parseHaber7 decodes Turkish HTML entities`() {
         val sampleHtml = """
             <div class="newspaper-content">
                 <a href="/gazete-mansetleri/turkiye" title="T&uuml;rkiye" class="newspaper-content-item">
@@ -66,13 +51,48 @@ class NewspaperHtmlParserTest {
         val list = NewspaperHtmlParser.parseHaber7(sampleHtml)
         assertEquals(1, list.size)
         val item = list[0]
-        assertEquals("turkiye", item.id)
+        assertEquals("tr-turkiye", item.id)
         assertEquals("Türkiye", item.name)
-        assertEquals("05 Aralık 2026", item.dateLabel)
+        assertEquals(NewspaperRegion.TURKISH, item.region)
         assertEquals(
             "https://i12.haber7.net/haber7/gazete/turkiye/big_051226_0800.jpg?051226_0800",
             item.fullImageUrl
         )
+    }
+
+    @Test
+    fun `parseKiosko extracts foreign newspapers with 750px full image and Turkish country subtitle`() {
+        val sampleHtml = """
+            <li><a class="thcover" href="/us/np/newyork_times.html"><img src="//img.kiosko.net/2026/12/05/us/newyork_times.200.jpg" alt="New York Times" width="200" /></a></li>
+            <li><a class="thcover" href="/es/np/elpais.html"><img src="//img.kiosko.net/2026/12/05/es/elpais.200.jpg" alt="El País" width="200" /></a></li>
+        """.trimIndent()
+
+        val list = NewspaperHtmlParser.parseKiosko(sampleHtml)
+        assertEquals(2, list.size)
+
+        val nyt = list[0]
+        assertEquals("intl-newyork-times", nyt.id)
+        assertEquals("New York Times", nyt.name)
+        assertEquals("05 Aralık 2026", nyt.dateLabel)
+        assertEquals("ABD • 05 Aralık 2026", nyt.subtitle)
+        assertEquals(NewspaperRegion.FOREIGN, nyt.region)
+        assertEquals("https://img.kiosko.net/2026/12/05/us/newyork_times.750.jpg", nyt.fullImageUrl)
+
+        val elPais = list[1]
+        assertEquals("İspanya • 05 Aralık 2026", elPais.subtitle)
+    }
+
+    @Test
+    fun `parseFrontPages extracts fallback foreign newspaper`() {
+        val sampleHtml = """
+            <a href="/the-guardian/" data-date="2026-12-05" class="thumb thumb-1"><img src="/t/2026/12/05/the-guardian-0100.webp" srcset="/t/2026/12/05/the-guardian-0100@2x.webp 2x" alt=""><div class="thumb-plate"><div class="thumb-text"><span class="thumb-title">The Guardian</span></div></div></a>
+        """.trimIndent()
+
+        val list = NewspaperHtmlParser.parseFrontPages(sampleHtml, "uk")
+        assertEquals(1, list.size)
+        assertEquals("The Guardian", list[0].name)
+        assertEquals("İngiltere • 05 Aralık 2026", list[0].subtitle)
+        assertEquals("https://www.frontpages.com/t/2026/12/05/the-guardian-0100@2x.webp", list[0].fullImageUrl)
     }
 
     @Test

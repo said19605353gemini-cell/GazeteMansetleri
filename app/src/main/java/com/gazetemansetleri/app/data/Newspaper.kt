@@ -1,11 +1,8 @@
 package com.gazetemansetleri.app.data
 
-enum class NewspaperCategory(val label: String) {
-    ALL("Tümü"),
-    FAVORITES("Favoriler"),
-    NATIONAL("Ulusal"),
-    SPORTS("Spor"),
-    ECONOMY("Ekonomi")
+enum class NewspaperRegion(val label: String) {
+    TURKISH("Türkçe"),
+    FOREIGN("Yabancı")
 }
 
 data class Newspaper(
@@ -16,12 +13,13 @@ data class Newspaper(
     val fallbackImageUrl: String,
     val detailPageUrl: String,
     val dateLabel: String,
-    val category: NewspaperCategory,
+    val subtitle: String,
+    val region: NewspaperRegion,
     val brandColorHex: Long
 )
 
 data class NewspaperFeedResult(
-    val newspapers: List<Newspaper>,
-    val dateBanner: String,
-    val sourceName: String
+    val turkish: List<Newspaper>,
+    val foreign: List<Newspaper>,
+    val dateBanner: String
 )
